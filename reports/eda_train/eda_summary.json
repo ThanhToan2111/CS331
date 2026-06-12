@@ -1,0 +1,13 @@
+{
+  "tracks": 20000,
+  "images": 200000,
+  "image_errors": 0,
+  "scenarios": {
+    "Scenario-A": 10000,
+    "Scenario-B": 10000
+  },
+  "plate_types": {
+    "Mercosur": 13000,
+    "Brazilian": 7000
+  }
+}

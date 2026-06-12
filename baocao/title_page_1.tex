@@ -1,0 +1,823 @@
+\title{Báo cáo tổng kết MultiFrame-LPR}
+%----------------------------------------------------------------------------------------
+%   PACKAGES AND OTHER DOCUMENT CONFIGURATIONS
+%----------------------------------------------------------------------------------------
+
+\documentclass[12pt,a4paper]{article}
+
+\usepackage{fontspec}
+\setmainfont{DejaVu Sans}
+\setsansfont{DejaVu Sans}
+\setmonofont{DejaVu Sans Mono}
+
+\usepackage[vietnamese,english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\geometry{left=2.6cm,right=2.2cm,top=2.4cm,bottom=2.4cm}
+\onehalfspacing
+\setlength{\parindent}{1.1cm}
+\setlength{\parskip}{4pt}
+\setlist[itemize]{leftmargin=1.2cm}
+\setlist[enumerate]{leftmargin=1.2cm}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+    pdftitle={Báo cáo tổng kết MultiFrame-LPR},
+    pdfauthor={Lê Ngô Thanh Toàn}
+}
+
+\graphicspath{
+    {./}
+    {./logo/}
+    {./image/}
+    {./generated_figures/}
+    {../figures/}
+    {../reports/eda_train/}
+}
+
+\newcommand{\HRule}{\rule{\linewidth}{0.5mm}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\projectname}{MultiFrame-LPR}
+\newcommand{\coursename}{Thị giác máy tính nâng cao - CS331.Q21}
+
+\begin{document}
+
+%----------------------------------------------------------------------------------------
+%   TITLE PAGE
+%----------------------------------------------------------------------------------------
+
+\begin{titlepage}
+\center
+
+\textsc{\LARGE Đại học quốc gia TP.HCM}\\[0.25cm]
+\textsc{\LARGE Trường đại học công nghệ thông tin}\\[1.1cm]
+
+\includegraphics[scale=0.45]{logo-uit.png}\\[1.1cm]
+
+\textsc{\Large Khoa Khoa học Máy tính}\\[0.35cm]
+\textsc{\large Môn học: \coursename}\\[0.9cm]
+
+\HRule \\[0.45cm]
+{ \huge \bfseries Báo cáo tổng kết project}\\[0.25cm]
+{ \Large \bfseries Nhận dạng biển số xe độ phân giải thấp từ nhiều khung hình}\\[0.15cm]
+{ \Large \bfseries MultiFrame License Plate Recognition}\\[0.45cm]
+\HRule \\[1.2cm]
+
+\begin{minipage}{0.45\textwidth}
+\begin{flushleft} \large
+\emph{Sinh viên thực hiện:}\\
+Lê Ngô Thanh Toàn\\
+MSSV: 23521603
+\end{flushleft}
+\end{minipage}
+~
+\begin{minipage}{0.45\textwidth}
+\begin{flushright} \large
+\emph{Giáo viên hướng dẫn:}\\
+TS. Mai Tiến Dũng\\
+Báo cáo tổng kết cuối kỳ
+\end{flushright}
+\end{minipage}\\[1.5cm]
+
+\vfill
+{\large TP. Hồ Chí Minh, tháng 06 năm 2026}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+\clearpage
+
+\pagenumbering{arabic}
+
+\section*{Tóm tắt}
+\addcontentsline{toc}{section}{Tóm tắt}
+
+Báo cáo này trình bày quá trình thực hiện project \projectname{} cho bài toán nhận dạng biển số xe độ phân giải thấp từ nhiều khung hình. Khác với nhận dạng biển số truyền thống trên một ảnh đơn, project khai thác chuỗi 5 khung hình của cùng một track phương tiện để tăng khả năng đọc đúng ký tự trong điều kiện ảnh nhỏ, mờ, nhiễu, lệch góc hoặc bị nén. Pipeline được xây dựng bằng Python và PyTorch, gồm các thành phần chính: bộ đọc dữ liệu đa khung hình, tăng cường dữ liệu, Spatial Transformer Network để căn chỉnh ảnh, attention fusion để hợp nhất đặc trưng theo thời gian ngắn, CRNN baseline, kiến trúc ResTranOCR dùng ResNet34 và Transformer Encoder, CTC loss để học chuỗi không cần căn chỉnh ký tự, cùng quy trình đánh giá bằng exact-match accuracy.
+
+Kết quả thực nghiệm trên dữ liệu train cho thấy cấu hình tốt nhất là ResTranOCR/ResNet34 kết hợp STN, đạt 77.90\% exact-match accuracy trên validation. Ablation cũng chỉ ra STN cải thiện rõ rệt cho cả CRNN và ResTranOCR. Báo cáo đồng thời trình bày EDA dữ liệu, lý thuyết của từng phương pháp, cấu hình lập trình, ưu điểm, hạn chế và hướng phát triển tiếp theo.
+
+\clearpage
+
+\section{Thông tin thành viên và mức độ hoàn thành}
+
+\subsection{Thông tin chung}
+
+\begin{table}[H]
+\centering
+\caption{Thông tin project và sinh viên thực hiện}
+\begin{tabular}{|p{5cm}|p{9cm}|}
+\hline
+\textbf{Hạng mục} & \textbf{Nội dung} \\
+\hline
+Sinh viên thực hiện & Lê Ngô Thanh Toàn \\
+\hline
+Mã số sinh viên & 23521603 \\
+\hline
+Mục tiêu & Xây dựng và đánh giá hệ thống nhận dạng biển số xe độ phân giải thấp dựa trên nhiều khung hình của cùng một track. \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Đánh giá mức độ hoàn thành}
+
+Project được thực hiện bởi một thành viên, vì vậy toàn bộ các công việc từ phân tích yêu cầu, đọc dữ liệu, kiểm tra chất lượng dữ liệu, xây dựng mô hình, huấn luyện, đánh giá, viết báo cáo và tổng hợp hình ảnh minh họa đều do sinh viên thực hiện. Mức độ hoàn thành được đánh giá theo các nhóm công việc chính như Bảng~\ref{tab:workload}.
+
+\begin{table}[H]
+\centering
+\caption{Phân công và mức độ hoàn thành}
+\label{tab:workload}
+\begin{tabular}{|p{3.5cm}|p{8.5cm}|p{2cm}|}
+\hline
+\textbf{Thành viên} & \textbf{Công việc thực hiện} & \textbf{Hoàn thành} \\
+\hline
+Lê Ngô Thanh Toàn & Tìm hiểu bài toán, EDA dữ liệu, xây dựng dataset loader, tiền xử lý ảnh, augmentation, mô hình CRNN, mô hình ResTranOCR, tích hợp STN, attention fusion, huấn luyện, ablation, đánh giá kết quả, viết báo cáo tổng kết. & 100\% \\
+\hline
+\end{tabular}
+\end{table}
+
+Các chức năng chính của project đã được triển khai đầy đủ: đọc dữ liệu theo track, xử lý 5 frame đầu vào, huấn luyện hai kiến trúc OCR, hỗ trợ bật/tắt STN để làm ablation, lưu checkpoint tốt nhất, sinh file submission theo định dạng yêu cầu, và tạo báo cáo EDA. Phần báo cáo này tổng hợp lại cả khía cạnh lý thuyết lẫn thực nghiệm của project.
+
+\section{Lý do và tầm quan trọng của bài toán}
+
+\subsection{Bối cảnh thực tế}
+
+Nhận dạng biển số xe là một bài toán quan trọng trong thị giác máy tính vì biển số là định danh trực quan phổ biến nhất của phương tiện giao thông. Các hệ thống giao thông thông minh thường cần nhận dạng biển số trong nhiều ngữ cảnh: kiểm soát bãi đỗ xe, thu phí tự động, quản lý ra vào khu dân cư, giám sát giao thông, phát hiện vi phạm, thống kê lưu lượng phương tiện và hỗ trợ truy vết an ninh. Trong điều kiện lý tưởng, biển số được chụp gần, rõ nét, đủ sáng và gần như chính diện. Tuy nhiên, dữ liệu thực tế thường không thuận lợi như vậy.
+
+Trong video giám sát, biển số có thể xuất hiện rất nhỏ do camera đặt xa, bị nhòe do xe chuyển động nhanh, chịu ảnh hưởng bởi nén video, nhiễu cảm biến, ánh sáng yếu hoặc phản xạ mạnh. Một ảnh đơn có thể không chứa đủ thông tin để đọc chính xác toàn bộ biển số. Vì vậy, bài toán nhận dạng biển số độ phân giải thấp không chỉ là bài toán OCR thông thường mà còn là bài toán phục hồi và khai thác thông tin thị giác bị thiếu hụt.
+
+\subsection{Vì sao dùng nhiều khung hình}
+
+Một track phương tiện thường gồm nhiều frame liên tiếp. Mặc dù từng frame riêng lẻ có thể bị mờ, các frame khác nhau lại có thể bổ sung thông tin cho nhau. Ví dụ, ký tự ở frame thứ nhất bị nhòe ngang nhưng ở frame thứ ba rõ hơn; một frame bị lệch góc nhưng frame khác gần chính diện hơn; hoặc vùng biển số trong một frame bị nhiễu cục bộ nhưng frame kế tiếp ít nhiễu hơn. Do đó, chiến lược multi-frame có cơ sở trực quan: thay vì ra quyết định từ một ảnh duy nhất, mô hình học cách chọn lọc và tổng hợp thông tin từ nhiều quan sát của cùng một đối tượng.
+
+Cách tiếp cận này gần với nhận thức của con người khi xem video: nếu một frame không đọc được biển số, ta thường tua qua vài frame liền kề để tìm frame rõ hơn hoặc kết hợp trí nhớ từ nhiều frame. Trong học sâu, thao tác này có thể được mô hình hóa bằng attention fusion, recurrent network, Transformer hoặc các phương pháp alignment theo thời gian.
+
+\subsection{Ý nghĩa học thuật và ứng dụng}
+
+Về mặt học thuật, bài toán kết hợp nhiều chủ đề quan trọng trong thị giác máy tính nâng cao: nhận dạng chuỗi trong ảnh, học biểu diễn đa khung hình, căn chỉnh không gian, attention mechanism, Transformer, CTC loss và đánh giá OCR. Đây là một bài toán tốt để kiểm chứng khả năng kết hợp CNN, sequence modeling và cơ chế attention trong pipeline end-to-end.
+
+Về mặt ứng dụng, hệ thống nhận dạng biển số độ phân giải thấp có thể giảm yêu cầu phần cứng camera hoặc cải thiện hiệu quả của camera hiện có. Nếu hệ thống có thể tận dụng video thay vì chỉ lấy một frame, độ tin cậy trong môi trường thực tế sẽ tăng lên. Điều này đặc biệt quan trọng với các hệ thống hoạt động ngoài trời, nơi điều kiện ánh sáng, thời tiết và chuyển động luôn thay đổi.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{anh_low.png}
+    \caption{Ví dụ ảnh biển số độ phân giải thấp, ký tự nhỏ và dễ bị nhầm lẫn.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{anh_high.png}
+    \caption{Ảnh biển số có chất lượng cao hơn, giúp thấy rõ sự khác biệt về chi tiết ký tự.}
+\end{figure}
+
+\section{Phát biểu bài toán}
+
+Nội dung phát biểu bài toán trong báo cáo được trình bày theo ảnh yêu cầu ở Hình~\ref{fig:problem_statement}. Ảnh này mô tả trực tiếp Input, Output và mục tiêu của bài toán nhận dạng biển số xe độ phân giải thấp từ nhiều khung hình.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{phat_bieu_bai_toan.png}
+    \caption{Phát biểu bài toán theo nội dung ảnh được cung cấp.}
+    \label{fig:problem_statement}
+\end{figure}
+
+\clearpage
+
+\section{Tổng quan dữ liệu và EDA}
+
+\subsection{Cấu trúc dữ liệu}
+
+Dữ liệu huấn luyện được tổ chức theo track. Mỗi track tương ứng với một biển số xe và gồm nhiều ảnh liên quan đến cùng một phương tiện. Trong project này, mỗi track có đúng 5 ảnh độ phân giải thấp (LR) và 5 ảnh độ phân giải cao hơn (HR). File annotation chứa chuỗi biển số thật. Dataset loader đọc các thư mục \code{track\_*}, lấy các file \code{lr-*.png} hoặc \code{hr-*.png}, sau đó ánh xạ nhãn ký tự sang chỉ số để dùng với CTC loss.
+
+\begin{table}[H]
+\centering
+\caption{Thống kê tổng quan dữ liệu train}
+\begin{tabular}{|p{7cm}|p{5cm}|}
+\hline
+\textbf{Đại lượng} & \textbf{Giá trị} \\
+\hline
+Số track & 20,000 \\
+\hline
+Tổng số ảnh & 200,000 \\
+\hline
+Số ảnh LR & 100,000 \\
+\hline
+Số ảnh HR & 100,000 \\
+\hline
+Số nhãn biển số duy nhất & 16,946 \\
+\hline
+Số frame LR mỗi track & 5 \\
+\hline
+Số frame HR mỗi track & 5 \\
+\hline
+Độ dài nhãn & 7 ký tự \\
+\hline
+Tập ký tự hợp lệ & 0-9 và A-Z \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Kiểm tra toàn vẹn dữ liệu}
+
+Kết quả EDA cho thấy dữ liệu có tính toàn vẹn tốt. Tất cả 20,000 track đều có đúng 5 frame LR và 5 frame HR; không có annotation bị thiếu hoặc sai định dạng; không có nhãn rỗng; không có ký tự nằm ngoài tập chữ số và chữ cái in hoa; không có lỗi đọc ảnh. Đây là điều kiện thuận lợi để tập trung vào mô hình và chiến lược học thay vì phải xử lý nhiều lỗi dữ liệu.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{lr_frame_count.png}
+    \caption{Số lượng frame LR theo track.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{hr_frame_count.png}
+    \caption{Số lượng frame HR theo track.}
+\end{figure}
+
+\subsection{Phân bố scenario và loại biển số}
+
+Dữ liệu gồm hai scenario chính: Scenario-A và Scenario-B. Theo thống kê EDA, Scenario-A có 10,000 track, Scenario-B cũng có 10,000 track. Tuy nhiên phân bố loại biển số trong từng scenario không giống nhau: Scenario-A cân bằng giữa Brazilian và Mercosur, còn Scenario-B nghiêng nhiều về Mercosur. Điều này quan trọng vì validation split của project ưu tiên lấy từ Scenario-B để đánh giá mô hình trên trường hợp khó hơn.
+
+\begin{table}[H]
+\centering
+\caption{Phân bố track theo scenario và loại biển số}
+\begin{tabular}{|p{4cm}|p{4cm}|p{4cm}|}
+\hline
+\textbf{Scenario} & \textbf{Loại biển số} & \textbf{Số track} \\
+\hline
+Scenario-A & Brazilian & 5,000 \\
+\hline
+Scenario-A & Mercosur & 5,000 \\
+\hline
+Scenario-B & Brazilian & 2,000 \\
+\hline
+Scenario-B & Mercosur & 8,000 \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{tracks_by_scenario.png}
+    \caption{Phân bố số track theo scenario.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{tracks_by_plate_type.png}
+    \caption{Phân bố số track theo loại biển số.}
+\end{figure}
+
+\subsection{Phân bố nhãn và ký tự}
+
+Toàn bộ nhãn biển số có độ dài đúng 7 ký tự. Đây là đặc điểm thuận lợi cho OCR vì output length có ràng buộc rõ ràng. Tuy nhiên, project vẫn dùng CTC thay vì dự đoán trực tiếp 7 vị trí cố định để giữ pipeline linh hoạt và phù hợp với biểu diễn sequence theo chiều ngang của ảnh.
+
+Phân bố ký tự cho thấy các chữ số xuất hiện khá đều, trong khi một số chữ cái như A và B có tần suất cao hơn nhiều chữ cái khác. Điều này phản ánh quy luật định dạng biển số và phân bố dữ liệu thực tế. Nếu không chú ý, mô hình có thể thiên lệch về các ký tự xuất hiện nhiều. Do đó, khi đánh giá cần quan sát không chỉ accuracy tổng thể mà còn nên phân tích thêm lỗi theo từng ký tự.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{label_length_distribution.png}
+    \caption{Phân bố độ dài nhãn biển số.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{char_frequency.png}
+    \caption{Tần suất ký tự trong tập dữ liệu theo báo cáo EDA.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{CharacterFrequency.png}
+    \caption{Biểu đồ tần suất ký tự bổ sung trong thư mục figures.}
+\end{figure}
+
+\subsection{Chất lượng ảnh}
+
+Các chỉ số chất lượng ảnh trong EDA gồm mean luma, standard deviation của luma, sharpness và file size. Ảnh LR có kích thước nhỏ, nhiều trường hợp chỉ quanh 45x17 hoặc 45x18 pixel trước khi resize. Khi biển số nhỏ như vậy, một ký tự có thể chỉ chiếm vài pixel theo chiều ngang, làm cho biên ký tự và khoảng cách giữa các ký tự trở nên khó phân biệt.
+
+Sharpness của ảnh LR có phân bố rộng, nghĩa là dữ liệu chứa cả ảnh tương đối rõ và ảnh rất mờ. Mean luma cũng thay đổi mạnh, phản ánh điều kiện sáng khác nhau. Những yếu tố này làm bài toán khó hơn OCR thông thường trên ảnh văn bản rõ nét.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{image_quality_histograms.png}
+    \caption{Histogram các chỉ số chất lượng ảnh LR và HR.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{sample_lr_montage.png}
+    \caption{Montage một số ảnh LR mẫu trong tập train.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{CharacterDistribution.png}
+    \caption{Phân bố ký tự/nhãn được tổng hợp trong thư mục figures.}
+\end{figure}
+
+\clearpage
+
+\section{Cơ sở lý thuyết}
+
+\subsection{Bài toán OCR chuỗi trong ảnh}
+
+Optical Character Recognition (OCR) là bài toán chuyển nội dung chữ trong ảnh thành chuỗi ký tự. Với biển số xe, OCR có một số đặc trưng riêng: nền ảnh có cấu trúc tương đối cố định, chuỗi ký tự ngắn, tập ký tự hữu hạn, nhưng ảnh thường chịu nhiều biến đổi hình học và chất lượng. Khác với bài toán phân loại ảnh, OCR phải dự đoán một chuỗi có thứ tự. Mô hình cần biết ký tự nào xuất hiện và vị trí tương đối của chúng từ trái sang phải.
+
+Trong OCR truyền thống, pipeline thường gồm phát hiện vùng biển số, tiền xử lý, segment từng ký tự, nhận dạng từng ký tự, rồi ghép kết quả. Cách này phụ thuộc mạnh vào chất lượng segmentation. Khi ảnh mờ hoặc ký tự dính nhau, segmentation dễ sai và kéo theo toàn bộ chuỗi sai. Các mô hình học sâu hiện đại thường bỏ qua segmentation thủ công, thay vào đó học end-to-end từ ảnh sang chuỗi ký tự bằng CTC hoặc attention decoder.
+
+\subsection{Đặc trưng ảnh độ phân giải thấp}
+
+Ảnh độ phân giải thấp làm mất thông tin tần số cao, trong đó có biên ký tự và chi tiết phân biệt giữa các ký tự giống nhau. Ví dụ, ký tự B và 8 đều có hai vùng khép kín; O và 0 chỉ khác nhau rất ít trong nhiều font; S và 5 dễ nhầm khi bị blur. Khi biển số chỉ cao khoảng 17--20 pixel, mỗi ký tự có thể rất nhỏ, khiến đặc trưng local không ổn định.
+
+Ngoài mất chi tiết, ảnh LR còn dễ bị ảnh hưởng bởi nội suy resize. Mô hình nhận input 32x128, nhưng việc resize không tạo thêm thông tin thật; nó chỉ giúp chuẩn hóa kích thước cho CNN. Vì vậy, giải pháp cần khai thác thêm các nguồn thông tin khác, chẳng hạn nhiều frame hoặc HR synthetic degradation trong huấn luyện.
+
+\subsection{Mô hình hóa chuỗi theo chiều ngang}
+
+Với ảnh biển số đã crop, chuỗi ký tự thường nằm theo trục ngang. CNN trích xuất feature map, sau đó chiều cao được nén về 1 hoặc một số nhỏ, còn chiều rộng trở thành chuỗi timestep. Mỗi timestep tương ứng với một vùng dọc của ảnh. Mô hình sequence như BiLSTM hoặc Transformer sẽ đọc chuỗi đặc trưng này và dự đoán phân phối ký tự theo từng timestep.
+
+Cách mô hình hóa này phù hợp với CTC vì số timestep thường lớn hơn số ký tự thật. CTC sẽ tự học cách căn chỉnh nhiều timestep vào cùng một ký tự, bỏ qua blank và gộp các ký tự lặp liên tiếp.
+
+\subsection{Mô hình suy giảm ảnh biển số độ phân giải thấp}
+
+Về mặt tín hiệu, ảnh biển số độ phân giải thấp có thể xem là kết quả của một quá trình suy giảm từ ảnh chất lượng cao. Một mô hình tổng quát thường được viết dưới dạng:
+\[
+    I_{LR}=D\left(H\left(I_{HR};k\right)\right)+n,
+\]
+trong đó $I_{HR}$ là ảnh gốc có nhiều chi tiết, $H(\cdot;k)$ là phép làm mờ với kernel $k$, $D(\cdot)$ là phép lấy mẫu xuống hoặc nén kích thước, và $n$ là nhiễu do cảm biến, nén JPEG hoặc điều kiện môi trường. Với video giao thông, kernel $k$ không cố định: xe chuyển động nhanh tạo motion blur theo phương ngang, camera rung tạo blur không đều, còn ánh sáng yếu làm tăng nhiễu.
+
+Quá trình suy giảm này làm mất thông tin tần số cao. Trong ảnh biển số, thông tin tần số cao chính là biên ký tự, góc nhọn, khoảng hở nhỏ và các nét mảnh. Khi các chi tiết này biến mất, nhiều ký tự trở nên gần như đồng dạng. Ví dụ, cặp \code{8/B} phụ thuộc vào nét dọc bên trái, cặp \code{5/S} phụ thuộc vào góc gãy ở phần trên, còn \code{0/O} gần như chỉ khác về font hoặc ngữ cảnh. Do đó, mô hình không chỉ học phân loại ký tự cục bộ mà còn phải học ngữ cảnh chuỗi, hình dạng tổng thể và thông tin bổ sung từ nhiều frame.
+
+\subsection{Giá trị thông tin của nhiều khung hình}
+
+Giả sử một track có $F=5$ frame, mỗi frame là một quan sát khác nhau của cùng biển số:
+\[
+    X=\{x_1,x_2,\ldots,x_F\}.
+\]
+Nếu chỉ dùng một frame $x_i$, mô hình phải đưa ra dự đoán từ một quan sát có thể bị mờ hoặc lệch. Khi dùng toàn bộ tập $X$, bài toán trở thành ước lượng chuỗi ký tự từ nhiều quan sát:
+\[
+    \hat{y}=\arg\max_y P(y|x_1,x_2,\ldots,x_F).
+\]
+Lợi ích của multi-frame đến từ tính bổ sung thông tin. Một frame có thể rõ ở nửa trái biển số, frame khác rõ ở nửa phải; một frame có thể ít motion blur hơn; hoặc các frame có độ lệch góc khác nhau giúp mô hình suy luận hình dạng ký tự tốt hơn. Về mặt xác suất, nếu các frame mang nhiễu không hoàn toàn tương quan, việc kết hợp nhiều frame có thể làm giảm bất định của dự đoán.
+
+Tuy nhiên, gộp nhiều frame không đơn giản là lấy trung bình pixel. Các frame có thể chưa căn chỉnh, khác độ sáng, khác độ nét hoặc chứa nhiễu cục bộ. Vì vậy, project chọn hướng trích xuất đặc trưng từng frame bằng backbone dùng chung, sau đó gộp ở feature level bằng attention. Cách này mềm dẻo hơn average pooling vì mô hình có thể học frame nào đáng tin ở từng vùng không gian.
+
+\subsection{Căn chỉnh không gian bằng affine transform}
+
+Với ảnh biển số đã crop nhưng còn lệch tâm hoặc nghiêng, một điểm nguồn $(x_s,y_s)$ có thể được ánh xạ từ điểm đích $(x_t,y_t)$ bằng ma trận affine:
+\[
+\begin{bmatrix}
+x_s\\
+y_s
+\end{bmatrix}
+=
+\begin{bmatrix}
+\theta_{11} & \theta_{12} & \theta_{13}\\
+\theta_{21} & \theta_{22} & \theta_{23}
+\end{bmatrix}
+\begin{bmatrix}
+x_t\\
+y_t\\
+1
+\end{bmatrix}.
+\]
+Các tham số $\theta$ cho phép mô hình học tịnh tiến, xoay nhẹ, co giãn và shear. STN không cần nhãn căn chỉnh thủ công; nó học các tham số này gián tiếp thông qua loss OCR. Nếu phép biến đổi giúp CTC loss giảm, gradient sẽ cập nhật localization network để sinh transform tốt hơn.
+
+Do tọa độ sau biến đổi thường không rơi đúng vào tâm pixel, sampler dùng nội suy song tuyến tính:
+\[
+    V(x_s,y_s)=\sum_i\sum_j U(i,j)\max(0,1-|x_s-i|)\max(0,1-|y_s-j|).
+\]
+Công thức này khả vi theo tọa độ lấy mẫu, nhờ đó toàn bộ STN có thể được huấn luyện end-to-end bằng backpropagation.
+
+\subsection{CTC dưới góc nhìn căn chỉnh ẩn}
+
+Trong OCR biển số, nhãn chỉ có chuỗi ký tự cuối cùng, ví dụ \code{ABC1234}; ta không biết ký tự \code{A} nằm ở timestep nào trên feature sequence. CTC xem căn chỉnh giữa timestep và ký tự là biến ẩn. Với mỗi alignment $\pi=(\pi_1,\ldots,\pi_T)$, xác suất alignment được giả định là tích xác suất theo timestep:
+\[
+    P(\pi|x)=\prod_{t=1}^{T}P(\pi_t|x).
+\]
+Một hàm ánh xạ $B(\cdot)$ sẽ xóa blank và gộp ký tự lặp để biến alignment thành chuỗi cuối. Xác suất nhãn là tổng xác suất của mọi alignment có thể rút gọn về nhãn đó:
+\[
+    P(y|x)=\sum_{\pi:B(\pi)=y}P(\pi|x).
+\]
+
+Điểm quan trọng là tổng này không được tính bằng cách liệt kê toàn bộ alignment vì số lượng tăng rất nhanh theo $T$. CTC dùng quy hoạch động forward-backward để tính hiệu quả. Vì vậy, mô hình có thể học từ nhãn chuỗi mà không cần annotation vị trí từng ký tự. Đây là lý do CTC đặc biệt phù hợp với ảnh biển số nhỏ, nơi segmentation ký tự thủ công rất kém ổn định.
+
+\subsection{Residual learning và backbone ResNet34}
+
+ResNet34 dựa trên ý tưởng residual learning. Thay vì học trực tiếp ánh xạ $H(x)$, một block residual học phần dư:
+\[
+    y=F(x)+x.
+\]
+Kết nối tắt giúp gradient đi qua mạng sâu dễ hơn, giảm hiện tượng vanishing gradient và cho phép backbone học đặc trưng phân cấp mạnh hơn. Trong bài toán biển số LR, các tầng đầu học biên và texture đơn giản, các tầng giữa học nét ký tự, còn tầng sâu học pattern kết hợp giữa nhiều ký tự hoặc nền biển số.
+
+Tuy nhiên, backbone phân loại ảnh thông thường thường downsample mạnh cả chiều rộng và chiều cao. Với OCR, chiều rộng là trục thời gian nên cần giữ đủ resolution ngang. Vì vậy, khi dùng ResNet cho OCR, kiến trúc thường điều chỉnh stride/pooling để giảm chiều cao nhanh nhưng bảo toàn nhiều timestep theo chiều rộng. Sau đó, feature map được gom chiều cao về 1 để tạo chuỗi đặc trưng.
+
+\subsection{Positional encoding trong Transformer OCR}
+
+Self-attention tự thân không biết thứ tự của các timestep. Nếu không bổ sung thông tin vị trí, Transformer có xu hướng xem chuỗi đặc trưng như một tập không thứ tự. Với biển số xe, thứ tự trái sang phải là bắt buộc: \code{ABC1234} khác hoàn toàn \code{4321CBA}. Vì vậy, positional encoding được cộng vào embedding trước khi đưa vào Transformer Encoder.
+
+Một dạng positional encoding sin-cos phổ biến là:
+\[
+PE(pos,2i)=\sin\left(\frac{pos}{10000^{2i/d}}\right),\qquad
+PE(pos,2i+1)=\cos\left(\frac{pos}{10000^{2i/d}}\right).
+\]
+Nhờ positional encoding, mô hình vừa sử dụng được quan hệ toàn cục qua self-attention, vừa giữ được cấu trúc thứ tự của chuỗi ký tự.
+
+\subsection{Độ đo OCR và ý nghĩa phân tích lỗi}
+
+Exact-match accuracy là độ đo nghiêm ngặt nhất ở cấp biển số:
+\[
+    Acc_{exact}=\frac{1}{N}\sum_{i=1}^{N}\mathbb{1}(\hat{y}_i=y_i).
+\]
+Một dự đoán sai duy nhất một ký tự vẫn bị tính là sai toàn bộ. Điều này phù hợp với ứng dụng định danh phương tiện, nhưng chưa cho biết mô hình sai nặng hay nhẹ. Vì vậy, khi phân tích sâu có thể dùng thêm Character Error Rate (CER):
+\[
+    CER=\frac{S+D+I}{M},
+\]
+trong đó $S$ là số thay thế ký tự, $D$ là số xóa, $I$ là số chèn, và $M$ là tổng số ký tự ground truth. CER giúp phân biệt trường hợp mô hình chỉ nhầm \code{0/O} với trường hợp dự đoán sai gần như toàn bộ biển số. Ngoài ra, per-position accuracy và confusion matrix theo ký tự cũng hữu ích để biết vị trí nào khó đọc nhất và cặp ký tự nào thường bị nhầm.
+
+\clearpage
+
+\subsection{Convolutional Neural Network}
+
+CNN là thành phần nền tảng để trích xuất đặc trưng ảnh. Các lớp convolution học bộ lọc cục bộ, phát hiện biên, góc, texture và các mẫu hình học phức tạp hơn ở tầng sâu. Trong OCR biển số, CNN cần học được hình dạng ký tự, khoảng cách giữa ký tự và các pattern của nền biển số.
+
+CNN có hai ưu điểm chính cho bài toán này. Thứ nhất, convolution chia sẻ trọng số theo không gian, giúp mô hình nhận diện cùng một ký tự ở các vị trí khác nhau. Thứ hai, pooling hoặc stride giúp tăng receptive field và giảm nhiễu cục bộ. Tuy nhiên, pooling quá mạnh theo chiều ngang có thể làm mất thứ tự ký tự, do đó các kiến trúc OCR thường giảm chiều cao nhanh hơn chiều rộng để giữ sequence length.
+
+Trong project, baseline CRNN dùng một CNN backbone gồm nhiều block convolution, batch normalization, ReLU và pooling bất đối xứng. Các tầng cuối đưa feature map về dạng có chiều cao bằng 1, số kênh 512 và chiều rộng còn đủ để tạo chuỗi timestep.
+
+\subsection{Recurrent Neural Network và BiLSTM}
+
+RNN được thiết kế để xử lý dữ liệu tuần tự. Với OCR, chuỗi đặc trưng theo chiều ngang có quan hệ ngữ cảnh: ký tự hiện tại có thể được nhận dạng tốt hơn nếu biết ký tự trước và sau. LSTM cải thiện RNN truyền thống bằng cơ chế cổng, giúp lưu giữ thông tin dài hơn và giảm vấn đề vanishing gradient.
+
+BiLSTM đọc chuỗi theo cả hai chiều trái sang phải và phải sang trái. Điều này hữu ích vì khi dự đoán một vùng ký tự, thông tin từ hai phía đều có giá trị. Ví dụ, nếu một vùng hơi giống 0 hoặc O, ngữ cảnh định dạng biển số và các vùng lân cận có thể giúp mô hình phân biệt tốt hơn. Trong CRNN baseline, BiLSTM hai lớp nhận input là vector đặc trưng tại từng timestep và sinh output có kích thước gấp đôi hidden size do ghép hai chiều.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.55\textwidth]{crnn.png}
+    \caption{Minh họa kiến trúc CRNN tổng quát cho nhận dạng chuỗi trong ảnh.}
+\end{figure}
+
+\subsection{Connectionist Temporal Classification}
+
+Connectionist Temporal Classification (CTC) là loss function cho các bài toán sequence labeling khi không có alignment giữa input timestep và output label. Trong OCR biển số, ta biết chuỗi nhãn là \code{ABC1234}, nhưng không biết chính xác timestep nào tương ứng với ký tự A, B, C hoặc các chữ số. CTC giải quyết bằng cách xét tổng xác suất của tất cả các căn chỉnh hợp lệ.
+
+CTC thêm một ký hiệu đặc biệt là blank. Sau khi mô hình sinh chuỗi dự đoán theo timestep, decoding thực hiện hai bước: gộp các ký tự giống nhau liên tiếp và loại bỏ blank. Ví dụ chuỗi timestep \code{- A A - B B C - 1 2 3 4 -} sau khi decode sẽ thành \code{ABC1234}. Nhờ vậy, mô hình không cần segment ký tự thủ công.
+
+Về mặt toán học, với input $x$, nhãn $y$ và tập các alignment hợp lệ $B^{-1}(y)$, CTC tối đa hóa:
+\[
+P(y|x)=\sum_{\pi \in B^{-1}(y)} P(\pi|x)
+\]
+Trong huấn luyện, ta tối thiểu hóa negative log-likelihood:
+\[
+\mathcal{L}_{CTC}=-\log P(y|x)
+\]
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{CTCLoss.png}
+    \caption{Ý tưởng CTC loss cho chuỗi không có alignment ký tự.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{CTCDecoding.png}
+    \caption{Quy trình CTC decoding: gộp ký tự lặp và bỏ blank.}
+\end{figure}
+
+\clearpage
+
+\subsection{Spatial Transformer Network}
+
+Spatial Transformer Network (STN) là một module có thể học biến đổi hình học của ảnh hoặc feature map. STN gồm ba phần: localization network, grid generator và sampler. Localization network dự đoán tham số biến đổi, thường là affine matrix. Grid generator tạo lưới tọa độ mới, còn sampler lấy mẫu ảnh theo lưới đó để tạo ảnh đã được căn chỉnh.
+
+Trong bài toán biển số, STN giúp xử lý các biến đổi như lệch tâm, nghiêng, phóng to/thu nhỏ nhẹ hoặc méo phối cảnh mức vừa phải. Nếu biển số bị lệch trong crop, backbone sẽ phải học thêm tính bất biến hình học. Khi dùng STN, mô hình có thể tự đưa vùng biển số về dạng dễ đọc hơn trước khi trích xuất đặc trưng.
+
+Trong project, STN dự đoán ma trận affine 2x3 cho từng frame. Lớp cuối của regressor được khởi tạo như phép biến đổi đồng nhất:
+\[
+\theta=
+\begin{bmatrix}
+1 & 0 & 0\\
+0 & 1 & 0
+\end{bmatrix}
+\]
+Cách khởi tạo này giúp mô hình bắt đầu từ ảnh gốc, sau đó học điều chỉnh dần trong quá trình huấn luyện.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.82\textwidth]{SpatialTransformerNetworks.png}
+    \caption{Cấu trúc tổng quát của Spatial Transformer Network.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.82\textwidth]{beforeafterSTN.png}
+    \caption{Minh họa ảnh trước và sau khi căn chỉnh bằng STN.}
+\end{figure}
+
+\subsection{Attention fusion cho nhiều khung hình}
+
+Khi có 5 frame của cùng một biển số, một cách đơn giản là lấy trung bình đặc trưng của các frame. Tuy nhiên, không phải frame nào cũng có chất lượng như nhau. Một frame có thể rất mờ, một frame khác có thể rõ hơn hoặc ít nhiễu hơn. Attention fusion cho phép mô hình học trọng số động theo nội dung, từ đó ưu tiên frame hoặc vùng không gian có thông tin tốt.
+
+Trong project, attention fusion nhận feature map của 5 frame sau backbone. Một mạng convolution 1x1 nhỏ dự đoán score cho từng frame tại từng vị trí không gian. Softmax theo chiều frame biến score thành trọng số có tổng bằng 1. Feature fused được tính bằng tổng có trọng số:
+\[
+F_{fused}(c,h,w)=\sum_{t=1}^{5} \alpha_t(h,w)F_t(c,h,w)
+\]
+Trong đó $\alpha_t(h,w)$ là trọng số attention của frame $t$ tại vị trí $(h,w)$.
+
+Ưu điểm của attention fusion là vừa giữ pipeline đơn giản, vừa cho phép mô hình chọn lọc thông tin. Thay vì phải quyết định một frame tốt nhất cho toàn bộ biển số, mô hình có thể lấy vùng trái từ frame này và vùng phải từ frame khác nếu điều đó có lợi cho OCR.
+
+\subsection{Transformer Encoder trong OCR}
+
+Transformer Encoder dùng self-attention để mô hình hóa quan hệ giữa các timestep. Khác với RNN đọc tuần tự, self-attention cho phép mỗi vị trí nhìn trực tiếp đến mọi vị trí khác trong chuỗi. Điều này hữu ích cho OCR vì ký tự ở xa vẫn có thể cung cấp ngữ cảnh định dạng. Ví dụ, biển số có cấu trúc nhất định, nên thông tin ở đầu chuỗi có thể ảnh hưởng đến kỳ vọng ở cuối chuỗi.
+
+Self-attention tính Query, Key, Value từ input và dùng tích vô hướng giữa Query và Key để xác định mức liên quan:
+\[
+\text{Attention}(Q,K,V)=\text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V
+\]
+Multi-head attention mở rộng cơ chế này bằng nhiều head song song, cho phép mô hình học nhiều kiểu quan hệ khác nhau. Trong ResTranOCR của project, Transformer Encoder có 3 lớp, 8 attention heads, feed-forward dimension 2048 và dropout 0.1.
+
+Vì Transformer không có thứ tự tự nhiên như RNN, positional encoding được cộng vào chuỗi đặc trưng để mô hình biết vị trí tương đối của từng timestep. Với OCR, thứ tự trái--phải là thông tin bắt buộc; nếu bỏ positional encoding, mô hình khó phân biệt các hoán vị của ký tự.
+
+\clearpage
+
+\section{Phương pháp giải quyết}
+
+\subsection{Tổng quan pipeline}
+
+Pipeline của project có thể mô tả theo chuỗi xử lý sau:
+
+\begin{enumerate}
+    \item Đọc track dữ liệu, mỗi track gồm 5 frame LR và nhãn biển số.
+    \item Resize mỗi frame về kích thước 32x128 và chuẩn hóa pixel.
+    \item Trong training, áp dụng augmentation và có thể tạo synthetic LR từ HR.
+    \item Nếu bật STN, từng frame được căn chỉnh bằng biến đổi affine học được.
+    \item Backbone CNN hoặc ResNet34 trích xuất feature map cho từng frame.
+    \item Attention fusion hợp nhất feature của 5 frame thành một feature map duy nhất.
+    \item Feature map được chuyển thành chuỗi theo chiều ngang.
+    \item CRNN dùng BiLSTM, còn ResTranOCR dùng Transformer Encoder để mô hình hóa chuỗi.
+    \item Linear head sinh phân phối xác suất trên tập ký tự cộng blank.
+    \item CTCLoss được dùng khi train; CTC decoding được dùng khi validation và inference.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{Baseline1.png}
+    \caption{Baseline CRNN trong project.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{Baseline2.png}
+    \caption{Kiến trúc ResTranOCR trong project.}
+\end{figure}
+
+\subsection{Dataset loader đa khung hình}
+
+Lớp \code{MultiFrameDataset} chịu trách nhiệm đọc dữ liệu từ thư mục train/test. Với mỗi track, dataset loader đọc danh sách ảnh LR theo thứ tự, đọc annotation, chuyển nhãn dạng chuỗi sang danh sách chỉ số ký tự, rồi trả về tensor ảnh có dạng:
+\[
+(F, C, H, W) = (5, 3, 32, 128)
+\]
+Khi DataLoader gom batch, input trở thành:
+\[
+(B, F, C, H, W) = (B, 5, 3, 32, 128)
+\]
+
+Dataset loader cũng hỗ trợ chế độ test không có nhãn, chế độ full train để dùng toàn bộ dữ liệu khi sinh submission, và split train/validation có ưu tiên Scenario-B. Việc ưu tiên Scenario-B cho validation giúp đánh giá mô hình trong bối cảnh khó hơn và hạn chế overfitting vào các trường hợp dễ.
+
+\subsection{Tăng cường dữ liệu}
+
+Augmentation có vai trò quan trọng vì ảnh thực tế có nhiều biến thiên. Project dùng Albumentations với các phép biến đổi:
+\begin{itemize}
+    \item Resize về kích thước chuẩn.
+    \item Affine transform gồm scale, translate và rotate nhẹ.
+    \item Perspective transform để mô phỏng biến dạng góc nhìn.
+    \item Random brightness/contrast và HSV để mô phỏng ánh sáng khác nhau.
+    \item Channel shuffle và coarse dropout để tăng độ bền với nhiễu.
+    \item Normalize về mean và standard deviation cố định.
+\end{itemize}
+
+Ngoài augmentation trực tiếp trên ảnh LR, project còn tạo synthetic LR từ ảnh HR bằng degradation: Gaussian blur hoặc motion blur, noise, JPEG compression và downscale. Cách này giúp tăng đa dạng dữ liệu và buộc mô hình học đặc trưng bền vững hơn trước các dạng suy giảm chất lượng ảnh.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{DataAugmentation.png}
+    \caption{Minh họa các phép tăng cường dữ liệu.}
+\end{figure}
+
+\subsection{CRNN baseline}
+
+CRNN baseline gồm CNN backbone, attention fusion, BiLSTM và CTC head. Đây là kiến trúc kinh điển cho OCR cảnh tự nhiên vì CNN giỏi trích xuất đặc trưng ảnh, còn RNN giỏi mô hình hóa chuỗi. Trong project, CRNN được điều chỉnh cho input nhiều frame bằng cách đưa từng frame qua cùng một backbone, sau đó fusion đặc trưng trước khi đưa vào BiLSTM.
+
+Các bước trong forward pass của CRNN:
+\begin{enumerate}
+    \item Input có dạng $(B,5,3,32,128)$.
+    \item Gộp batch và frame thành $(B \times 5,3,32,128)$.
+    \item Nếu dùng STN, dự đoán affine transform và căn chỉnh từng frame.
+    \item CNN backbone sinh feature map $(B \times 5,512,1,W')$.
+    \item Attention fusion sinh feature map $(B,512,1,W')$.
+    \item Squeeze chiều cao và permute thành chuỗi $(B,W',512)$.
+    \item BiLSTM hai lớp sinh chuỗi đặc trưng hai chiều.
+    \item Linear head và log-softmax sinh xác suất ký tự theo timestep.
+\end{enumerate}
+
+Ưu điểm của CRNN là tương đối nhẹ, dễ huấn luyện và phù hợp làm baseline. Hạn chế là BiLSTM xử lý tuần tự nên khó song song hoàn toàn, và khả năng học quan hệ dài có thể kém hơn Transformer trong một số trường hợp.
+
+\subsection{ResTranOCR}
+
+ResTranOCR là kiến trúc nâng cao trong project, kết hợp ResNet34 và Transformer Encoder. ResNet34 được dùng như backbone mạnh hơn CNN đơn giản. Tuy nhiên, ResNet gốc được thiết kế cho phân loại ảnh nên thường giảm cả chiều cao và chiều rộng khá mạnh. Với OCR, cần giữ chiều rộng để bảo toàn chuỗi ký tự. Vì vậy, project chỉnh stride ở các layer sâu theo hướng giảm chiều cao nhiều hơn chiều rộng, sau đó adaptive average pooling đưa chiều cao về 1.
+
+Sau backbone và attention fusion, chuỗi đặc trưng được cộng positional encoding rồi đưa vào Transformer Encoder. Transformer có khả năng nhìn toàn cục theo chuỗi, nên có thể học quan hệ giữa các ký tự và các vùng ảnh xa nhau tốt hơn BiLSTM trong một số bối cảnh. Kết quả thực nghiệm cũng cho thấy ResTranOCR đạt accuracy cao hơn CRNN.
+
+\clearpage
+
+\subsection{Hàm mất mát và decoding}
+
+Trong train, output của mô hình có dạng $(B,T,C)$, với $T$ là số timestep và $C$ là số lớp ký tự gồm 36 ký tự cộng blank. PyTorch CTCLoss yêu cầu input dạng $(T,B,C)$, vì vậy output được permute trước khi tính loss. Target được nối thành một vector dài trong collate function, kèm theo độ dài từng nhãn.
+
+Trong validation, project dùng greedy CTC decoding. Với mỗi timestep, lấy ký tự có xác suất cao nhất, sau đó bỏ blank và gộp ký tự lặp liên tiếp. Confidence được tính để ghi vào file submission theo định dạng:
+\[
+\code{track\_id,predicted\_text;confidence}
+\]
+Độ đo chính là exact-match accuracy: dự đoán chỉ được tính đúng khi toàn bộ chuỗi biển số khớp với ground truth.
+
+\subsection{Cấu hình huấn luyện}
+
+\begin{table}[H]
+\centering
+\caption{Cấu hình huấn luyện chính}
+\begin{tabular}{|p{5cm}|p{8cm}|}
+\hline
+\textbf{Tham số} & \textbf{Giá trị} \\
+\hline
+Framework & Python, PyTorch, torchvision, Albumentations, OpenCV \\
+\hline
+Input size & $(B,5,3,32,128)$ \\
+\hline
+Model type & CRNN hoặc ResTranOCR \\
+\hline
+Batch size & 64 \\
+\hline
+Epochs & 30 \\
+\hline
+Learning rate & $5 \times 10^{-4}$ \\
+\hline
+Optimizer & AdamW \\
+\hline
+Weight decay & $1 \times 10^{-4}$ \\
+\hline
+Scheduler & OneCycleLR \\
+\hline
+Loss & CTCLoss với blank index 0 \\
+\hline
+Gradient clipping & 5.0 \\
+\hline
+Mixed precision & Có dùng AMP/GradScaler \\
+\hline
+Seed & 42 \\
+\hline
+\end{tabular}
+\end{table}
+
+\clearpage
+
+\section{Kết quả thực nghiệm}
+
+\subsection{Thiết lập thực nghiệm}
+
+Các thực nghiệm chính nhằm trả lời hai câu hỏi:
+\begin{enumerate}
+    \item Kiến trúc ResTranOCR có cải thiện so với CRNN baseline hay không?
+    \item Spatial Transformer Network có giúp tăng độ chính xác nhận dạng hay không?
+\end{enumerate}
+
+Để trả lời, project chạy ablation với bốn cấu hình: CRNN không STN, CRNN có STN, ResTranOCR không STN và ResTranOCR có STN. Các cấu hình dùng cùng pipeline dữ liệu, cùng tập ký tự, cùng loss CTC và cùng độ đo exact-match accuracy.
+
+\subsection{Độ đo đánh giá}
+
+Độ đo chính là exact-match accuracy ở mức chuỗi:
+\[
+\text{Accuracy}=\frac{\text{Số biển số dự đoán đúng hoàn toàn}}{\text{Tổng số biển số đánh giá}}\times 100\%
+\]
+
+Độ đo này nghiêm ngặt hơn character accuracy. Nếu biển số thật là \code{ABC1234} nhưng mô hình dự đoán \code{ABC1284}, mẫu đó vẫn bị tính sai vì sai một ký tự. Trong các ứng dụng quản lý phương tiện, cách đánh giá này hợp lý vì biển số sai một ký tự có thể dẫn đến định danh sai phương tiện.
+
+\subsection{Kết quả ablation}
+
+\begin{table}[H]
+\centering
+\caption{Kết quả ablation về ảnh hưởng của STN và kiến trúc}
+\label{tab:ablation}
+\begin{tabular}{|p{5cm}|p{3cm}|p{4cm}|}
+\hline
+\textbf{Thí nghiệm} & \textbf{STN} & \textbf{Best Accuracy} \\
+\hline
+CRNN & Không & 74.45\% \\
+\hline
+CRNN & Có & 75.65\% \\
+\hline
+ResTranOCR/ResNet34 & Không & 75.80\% \\
+\hline
+ResTranOCR/ResNet34 & Có & \textbf{77.90\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+Kết quả cho thấy STN cải thiện cả hai kiến trúc. Với CRNN, STN tăng accuracy từ 74.45\% lên 75.65\%, tức tăng 1.20 điểm phần trăm. Với ResTranOCR, STN tăng từ 75.80\% lên 77.90\%, tức tăng 2.10 điểm phần trăm. Điều này phù hợp với giả thuyết rằng căn chỉnh hình học giúp mô hình đọc ký tự tốt hơn trong dữ liệu biển số bị lệch hoặc biến dạng.
+
+ResTranOCR không STN đạt 75.80\%, cao hơn CRNN có STN 75.65\%. Điều này cho thấy backbone ResNet34 và Transformer Encoder mang lại lợi thế rõ rệt so với CNN + BiLSTM baseline trong project này. Cấu hình tốt nhất là ResTranOCR/ResNet34 + STN với 77.90\%.
+
+\subsection{Phân tích kết quả}
+
+Sự cải thiện của STN có thể đến từ việc giảm biến thiên hình học trước khi trích xuất đặc trưng. Khi biển số nghiêng, lệch hoặc bị scale khác nhau, CNN phải học tính bất biến trên nhiều trường hợp. STN đưa các ảnh về miền dễ xử lý hơn, nhờ đó backbone có thể tập trung vào hình dạng ký tự thay vì phải tự xử lý toàn bộ biến đổi hình học.
+
+Sự cải thiện của ResTranOCR so với CRNN có thể đến từ hai yếu tố. Thứ nhất, ResNet34 có năng lực biểu diễn mạnh hơn backbone CNN đơn giản, đặc biệt trong việc học đặc trưng sâu. Thứ hai, Transformer Encoder cho phép mỗi timestep tương tác trực tiếp với các timestep khác, giúp mô hình hóa ngữ cảnh chuỗi tốt hơn. Trong biển số 7 ký tự, cấu trúc chuỗi ngắn nhưng quan hệ giữa các vị trí vẫn hữu ích, nhất là khi một ký tự bị mờ.
+
+Tuy nhiên, accuracy 77.90\% cũng cho thấy bài toán vẫn còn khó. Một phần lỗi có thể đến từ ảnh LR quá mờ, ký tự quá nhỏ hoặc các ký tự có hình dạng gần nhau. Ngoài ra, greedy CTC decoding chưa tận dụng ràng buộc định dạng biển số theo từng loại Brazilian/Mercosur. Nếu thêm beam search hoặc format prior, kết quả có thể cải thiện.
+
+\subsection{Kết quả dưới góc nhìn dữ liệu}
+
+EDA cho thấy dữ liệu có cân bằng scenario tổng thể nhưng không cân bằng hoàn toàn theo loại biển số trong từng scenario. Scenario-B có nhiều Mercosur hơn Brazilian. Nếu validation ưu tiên Scenario-B, kết quả validation phản ánh tốt hơn khả năng xử lý tình huống khó nhưng cũng có thể làm accuracy thấp hơn so với validation random toàn bộ dữ liệu.
+
+Việc toàn bộ nhãn có độ dài 7 giúp output space được giới hạn. Tuy nhiên, mô hình CTC không bắt buộc output luôn 7 ký tự nếu decoding thô bị lỗi. Trong hậu xử lý thực tế, có thể bổ sung bước kiểm tra độ dài, sửa lỗi ký tự thường nhầm, hoặc áp dụng luật định dạng biển số để tăng độ tin cậy.
+
+\section{Đánh giá ưu điểm, hạn chế và hướng phát triển}
+
+\subsection{Ưu điểm}
+
+Project có một số ưu điểm chính:
+\begin{itemize}
+    \item Khai thác nhiều frame thay vì chỉ dùng một ảnh đơn, phù hợp với dữ liệu video và bài toán LR.
+    \item Có attention fusion để học trọng số frame/vùng ảnh thay vì gộp trung bình đơn giản.
+    \item Có STN để căn chỉnh không gian, được kiểm chứng bằng ablation.
+    \item Có hai kiến trúc để so sánh: CRNN baseline và ResTranOCR nâng cao.
+    \item Dùng CTC nên không cần segment từng ký tự thủ công.
+    \item Pipeline train có mixed precision, gradient clipping, scheduler và checkpoint.
+    \item EDA đầy đủ, kiểm tra integrity, phân bố scenario, loại biển số, độ dài nhãn, tần suất ký tự và chất lượng ảnh.
+\end{itemize}
+
+\subsection{Hạn chế}
+
+Bên cạnh các ưu điểm, project vẫn có những hạn chế:
+\begin{itemize}
+    \item Accuracy tốt nhất 77.90\% chưa đủ cao cho các hệ thống thực tế yêu cầu độ chính xác gần tuyệt đối.
+    \item Chưa có module super-resolution riêng để tái tạo chi tiết ký tự trước OCR.
+    \item Attention fusion đang giả định cố định 5 frame; nếu số frame thay đổi cần sửa kiến trúc hoặc preprocessing.
+    \item Greedy CTC decoding chưa khai thác luật định dạng biển số.
+    \item Chưa phân tích lỗi theo từng ký tự, từng vị trí hoặc từng scenario.
+    \item Chưa thử pretrained backbone hoặc self-supervised pretraining trên dữ liệu biển số.
+\end{itemize}
+
+\subsection{Hướng phát triển}
+
+Các hướng cải thiện khả thi gồm:
+\begin{enumerate}
+    \item Bổ sung Character Error Rate, per-position accuracy và confusion matrix để phân tích lỗi sâu hơn.
+    \item Thử beam search decoding với ràng buộc định dạng biển số.
+    \item Tích hợp super-resolution hoặc feature-level temporal alignment trước OCR.
+    \item Dùng pretrained ResNet hoặc backbone hiện đại hơn như EfficientNet, ConvNeXt, Swin Transformer.
+    \item Thử sequence decoder có attention thay cho CTC hoặc kết hợp CTC + attention.
+    \item Huấn luyện ensemble nhiều mô hình để tăng độ ổn định.
+    \item Tối ưu inference để triển khai real-time trên video stream.
+\end{enumerate}
+
+\clearpage
+
+\section{Kết luận}
+
+Báo cáo đã trình bày đầy đủ quá trình thực hiện project \projectname{} cho bài toán nhận dạng biển số xe độ phân giải thấp từ nhiều khung hình. Bài toán có ý nghĩa thực tế cao trong giao thông thông minh và đồng thời là một bài toán thị giác máy tính nâng cao vì kết hợp OCR, multi-frame learning, alignment, attention và sequence modeling.
+
+Về dữ liệu, project đã thực hiện EDA trên 20,000 track với 200,000 ảnh, xác nhận dữ liệu đầy đủ và không có lỗi annotation. Về phương pháp, project xây dựng hai hướng chính: CRNN baseline và ResTranOCR nâng cao, đều hỗ trợ STN và attention fusion. Về thực nghiệm, cấu hình ResTranOCR/ResNet34 + STN đạt kết quả tốt nhất với 77.90\% exact-match accuracy.
+
+Kết quả cho thấy việc khai thác nhiều frame và căn chỉnh bằng STN là hướng đi hợp lý cho bài toán biển số LR. Tuy nhiên, bài toán vẫn còn nhiều thách thức do ảnh quá nhỏ, mờ và biến thiên chất lượng lớn. Các hướng phát triển như super-resolution, beam search theo định dạng biển số, phân tích lỗi chi tiết và pretrained backbone có thể tiếp tục cải thiện hiệu năng trong tương lai.
+
+\section{Tài liệu tham khảo}
+
+\begin{enumerate}
+    \item B. Shi, X. Bai, C. Yao, ``An End-to-End Trainable Neural Network for Image-based Sequence Recognition and Its Application to Scene Text Recognition'', IEEE Transactions on Pattern Analysis and Machine Intelligence, 2017.
+    \item A. Graves, S. Fernández, F. Gomez, J. Schmidhuber, ``Connectionist Temporal Classification: Labelling Unsegmented Sequence Data with Recurrent Neural Networks'', ICML, 2006.
+    \item M. Jaderberg, K. Simonyan, A. Zisserman, K. Kavukcuoglu, ``Spatial Transformer Networks'', NeurIPS, 2015.
+    \item K. He, X. Zhang, S. Ren, J. Sun, ``Deep Residual Learning for Image Recognition'', CVPR, 2016.
+    \item A. Vaswani et al., ``Attention Is All You Need'', NeurIPS, 2017.
+    \item D. P. Kingma, J. Ba, ``Adam: A Method for Stochastic Optimization'', ICLR, 2015.
+    \item I. Loshchilov, F. Hutter, ``Decoupled Weight Decay Regularization'', ICLR, 2019.
+    \item ICPR 2026 Challenge on Low-Resolution License Plate Recognition: \url{https://icpr26lrlpr.github.io/}
+\end{enumerate}
+
+\end{document}
